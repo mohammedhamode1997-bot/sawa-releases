@@ -148,7 +148,9 @@
   const SUPABASE_URL = 'https://npkaeekzdeqvtosmlxru.supabase.co';
   // Public anon key (same as the app). Row-level security protects the data.
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5wa2FlZWt6ZGVxdnRvc21seHJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA1OTEwMDAsImV4cCI6MjEwNjE2NzAwMH0.ZEXohDIkfwQpKhHugXLiKSUErki_K3VYMpACxg4yIaM';
-  const MAX_ACCURACY_M = 150;   // refuse a punch with a worse GPS fix
+  const MAX_ACCURACY_M = 50;    // a punch needs a fix this precise (both readings)
+  const MAX_DRIFT_M = 100;      // the two readings must agree within this
+  const ENTRY_FIX_MAX_AGE_MS = 15 * 60 * 1000; // entry reading older than this is retaken
   const TZ = 'Asia/Baghdad';
 
   const $ = (id) => document.getElementById(id);
@@ -262,16 +264,33 @@
       Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(a));
   }
+  // Watches GPS for up to 20 s and returns the most precise reading, stopping
+  // early once it is precise enough.
   function getPosition() {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) return reject(new Error('المتصفح لا يدعم تحديد الموقع.'));
-      navigator.geolocation.getCurrentPosition(
-        (p) => resolve(p.coords),
-        (e) => reject(new Error(e.code === 1
+      let best = null, done = false;
+      const started = Date.now();
+      const finish = (err) => {
+        if (done) return;
+        done = true;
+        navigator.geolocation.clearWatch(id);
+        clearTimeout(timer);
+        if (best) resolve({ latitude: best.latitude, longitude: best.longitude, accuracy: best.accuracy, at: Date.now() });
+        else reject(err || new Error('تعذر تحديد موقعك. تأكد من تشغيل GPS وحاول مرة أخرى.'));
+      };
+      const id = navigator.geolocation.watchPosition(
+        (p) => {
+          if (!best || p.coords.accuracy < best.accuracy) best = p.coords;
+          if (best.accuracy <= MAX_ACCURACY_M / 2 ||
+              (best.accuracy <= MAX_ACCURACY_M && Date.now() - started > 4000)) finish();
+        },
+        (e) => finish(new Error(e.code === 1
           ? 'اسمح لسوة باستخدام الموقع: الإعدادات ← الخصوصية ← خدمات الموقع ← مواقع Safari ← أثناء الاستخدام.'
           : 'تعذر تحديد موقعك. تأكد من تشغيل GPS وحاول مرة أخرى.')),
-        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
       );
+      const timer = setTimeout(() => finish(), 15000);
     });
   }
   function describeLocation(c) {
@@ -288,17 +307,30 @@
       ? `داخل ${nearest.name} — ${acc}`
       : `خارج الفروع (أقرب فرع: ${nearest.name} على بعد ${dist >= 1000 ? (dist / 1000).toFixed(1) + ' كم' : Math.round(dist) + ' م'}) — ${acc}`;
   }
-  async function refreshLocation() {
+  let entryPos = null;  // first reading, taken when the page opens
+  let inflight = null;   // one GPS watch at a time
+  function refreshLocation() {
+    if (!inflight) inflight = readLocation().finally(() => { inflight = null; });
+    return inflight;
+  }
+  async function readLocation() {
     $('locLabel').textContent = 'جارٍ تحديد الموقع…';
     try {
       lastPos = await getPosition();
-      $('locLabel').textContent = describeLocation(lastPos);
+      $('locLabel').textContent = describeLocation(lastPos) +
+        (lastPos.accuracy > MAX_ACCURACY_M ? ' — غير دقيق بعد' : '');
     } catch (e) {
       lastPos = null;
       $('locLabel').textContent = errText(e);
     }
     return lastPos;
   }
+  async function takeEntryFix() {
+    const c = await refreshLocation();
+    if (c && c.accuracy <= MAX_ACCURACY_M) entryPos = c;
+    return c;
+  }
+  const metres = (d) => d >= 1000 ? (d / 1000).toFixed(1) + ' كم' : Math.round(d) + ' م';
 
   function report(kind, reason, c, details) {
     sb.rpc('report_suspicious_punch', {
@@ -386,12 +418,35 @@
     busy(btn, true, label);
     let c = null;
     try {
+      // Reading 1: taken when the page opened (retaken if missing or old).
+      if (!entryPos || Date.now() - entryPos.at > ENTRY_FIX_MAX_AGE_MS) {
+        $('stateLabel').textContent = 'تحديد الموقع (القراءة الأولى)…';
+        await takeEntryFix();
+        if (!entryPos) {
+          const e1 = lastPos;
+          if (e1) report(kind, 'low_accuracy', e1, 'القراءة الأولى غير دقيقة.');
+          throw new Error(e1
+            ? `موقعك غير دقيق (${Math.round(e1.accuracy)} م). يجب أن تكون الدقة ${MAX_ACCURACY_M} م أو أفضل. اخرج إلى مكان مفتوح وحاول مرة أخرى.`
+            : $('locLabel').textContent);
+        }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      // Reading 2: taken now, at the punch.
+      $('stateLabel').textContent = 'تحديد الموقع (القراءة الثانية)…';
       c = await refreshLocation();
+      renderState();
       if (!c) throw new Error($('locLabel').textContent);
       if (c.accuracy > MAX_ACCURACY_M) {
-        report(kind, 'low_accuracy', c, 'رُفضت المحاولة لأن دقة الموقع أسوأ من ' + MAX_ACCURACY_M + ' م.');
-        throw new Error(`دقة الموقع ضعيفة (${Math.round(c.accuracy)} م). اخرج إلى مكان مفتوح وانتظر قليلاً ثم حاول مرة أخرى.`);
+        report(kind, 'low_accuracy', c, 'رُفضت المحاولة: القراءة الثانية أسوأ من ' + MAX_ACCURACY_M + ' م.');
+        throw new Error(`موقعك غير دقيق (${Math.round(c.accuracy)} م). يجب أن تكون الدقة ${MAX_ACCURACY_M} م أو أفضل. اخرج إلى مكان مفتوح وحاول مرة أخرى.`);
       }
+      const drift = haversine(entryPos.latitude, entryPos.longitude, c.latitude, c.longitude);
+      if (drift > MAX_DRIFT_M) {
+        report(kind, 'rejected', c, `القراءتان غير متطابقتين: الفرق ${metres(drift)} بين موقع الدخول وموقع البصمة.`);
+        entryPos = null;
+        throw new Error(`الموقع تغيّر ${metres(drift)} بين فتح الصفحة والبصمة. انتظر في مكانك وحاول مرة أخرى.`);
+      }
+      const twoFixNote = `قراءة الدخول ${entryPos.latitude.toFixed(5)},${entryPos.longitude.toFixed(5)} ±${Math.round(entryPos.accuracy)}م، الفرق ${Math.round(drift)}م`;
       try {
         await verifyIdentity(user);
       } catch (e) {
@@ -404,7 +459,7 @@
       if (kind === 'check_in') {
         const { error } = await sb.rpc('record_direct_check_in', {
           p_lat: c.latitude, p_lng: c.longitude, p_accuracy: c.accuracy,
-          p_notes: '', p_device_id: deviceId(), p_biometric: true, p_is_offline: false,
+          p_notes: twoFixNote, p_device_id: deviceId(), p_biometric: true, p_is_offline: false,
           p_device_model: deviceModel(), p_verify_method: 'web',
         });
         if (error) throw Object.assign(new Error(error.message), { server: true });
@@ -412,7 +467,7 @@
         const { error } = await sb.rpc('record_direct_check_out', {
           p_attendance_id: openRecord.id,
           p_lat: c.latitude, p_lng: c.longitude, p_accuracy: c.accuracy,
-          p_notes: '', p_device_id: deviceId(), p_biometric: true, p_verify_method: 'web',
+          p_notes: twoFixNote, p_device_id: deviceId(), p_biometric: true, p_verify_method: 'web',
         });
         if (error) throw Object.assign(new Error(error.message), { server: true });
       }
@@ -430,6 +485,7 @@
       msg('punchMsg', 'err', text);
     } finally {
       busy(btn, false, label);
+      renderState();
     }
   }
 
@@ -442,7 +498,7 @@
     } catch (e) {
       $('stateLabel').textContent = 'تعذر تحميل البيانات: ' + errText(e);
     }
-    refreshLocation();
+    takeEntryFix();
   }
 
   // ---------- sign in / out ----------
@@ -488,9 +544,9 @@
   });
   $('inBtn').addEventListener('click', () => punch('check_in'));
   $('outBtn').addEventListener('click', () => punch('check_out'));
-  $('locBtn').addEventListener('click', refreshLocation);
+  $('locBtn').addEventListener('click', takeEntryFix);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && user) loadToday().catch(() => {});
+    if (document.visibilityState === 'visible' && user) { loadToday().catch(() => {}); takeEntryFix(); }
   });
 
   if (isIOS && !isStandalone) {
