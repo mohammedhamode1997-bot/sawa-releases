@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="سوة">
+<meta name="theme-color" content="#1565c0">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>سوة - البصمة</title>
+<style>
+  :root {
+    --blue: #1565c0; --green: #2e7d32; --red: #c62828; --orange: #ef6c00;
+    --bg: #f2f2f7; --card: #fff; --text: #1c1c1e; --muted: #6e6e73; --line: #e5e5ea;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "SF Arabic", "Segoe UI", Tahoma, sans-serif; }
+  body { padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px); min-height: 100vh; }
+  .wrap { max-width: 460px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; padding: 18px 2px 10px; }
+  header img { width: 40px; height: 40px; border-radius: 10px; }
+  header h1 { font-size: 20px; margin: 0; flex: 1; }
+  header button { background: none; border: 0; color: var(--blue); font-size: 15px; padding: 6px; }
+  .card { background: var(--card); border-radius: 18px; padding: 18px; margin: 12px 0;
+    box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .muted { color: var(--muted); font-size: 14px; }
+  .center { text-align: center; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px; }
+  input { width: 100%; font-size: 17px; padding: 13px 14px; border-radius: 12px;
+    border: 1px solid var(--line); background: #fafafa; direction: ltr; text-align: right; }
+  input:focus { outline: 2px solid var(--blue); border-color: transparent; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 14px; padding: 15px;
+    font-size: 17px; font-weight: 600; color: #fff; background: var(--blue); margin-top: 16px; }
+  .btn:disabled { opacity: .5; }
+  .btn.in { background: var(--green); font-size: 20px; padding: 20px; }
+  .btn.out { background: var(--red); font-size: 20px; padding: 20px; }
+  .btn.ghost { background: #e8eef7; color: var(--blue); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pill { display: inline-block; padding: 4px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; }
+  .pill.ok { background: #e7f4e8; color: var(--green); }
+  .pill.warn { background: #fff3e0; color: var(--orange); }
+  .pill.bad { background: #fdecea; color: var(--red); }
+  .timer { font-size: 44px; font-weight: 700; letter-spacing: 1px; direction: ltr;
+    font-variant-numeric: tabular-nums; margin: 6px 0; }
+  .msg { border-radius: 12px; padding: 12px 14px; margin: 12px 0; font-size: 15px; line-height: 1.6; }
+  .msg.err { background: #fdecea; color: var(--red); }
+  .msg.ok { background: #e7f4e8; color: var(--green); }
+  .msg.info { background: #e8eef7; color: var(--blue); }
+  .steps { padding-right: 20px; line-height: 2; font-size: 16px; }
+  .share { display: inline-block; width: 22px; height: 22px; vertical-align: middle; }
+  .list div { display: flex; justify-content: space-between; padding: 8px 0;
+    border-bottom: 1px solid var(--line); font-size: 15px; }
+  .list div:last-child { border-bottom: 0; }
+  .ltr { direction: ltr; unicode-bidi: embed; }
+  .hidden { display: none !important; }
+  .spinner { width: 22px; height: 22px; border: 3px solid rgba(255,255,255,.4);
+    border-top-color: #fff; border-radius: 50%; display: inline-block;
+    animation: spin .8s linear infinite; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="icons/icon-192.png" alt="">
+    <h1>سوة — البصمة</h1>
+    <button id="logoutBtn" class="hidden">خروج</button>
+  </header>
+
+  <!-- iPhone in Safari: must be added to the home screen first -->
+  <section id="installView" class="hidden">
+    <div class="card">
+      <h2 style="margin-top:0">أضِف سوة إلى الشاشة الرئيسية</h2>
+      <p class="muted">البصمة من الآيفون تعمل فقط من أيقونة الشاشة الرئيسية، حتى يبقى جهازك معتمداً.</p>
+      <ol class="steps">
+        <li>اضغط زر المشاركة
+          <svg class="share" viewBox="0 0 24 24" fill="none" stroke="#1565c0" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+          أسفل الشاشة</li>
+        <li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b></li>
+        <li>اضغط <b>«إضافة»</b></li>
+        <li>افتح <b>سوة</b> من الأيقونة الجديدة وسجّل الدخول</li>
+      </ol>
+      <div class="msg info">استخدم Safari، ولا تستخدم التصفح الخاص.</div>
+    </div>
+  </section>
+
+  <!-- Sign in -->
+  <section id="loginView" class="hidden">
+    <div class="card">
+      <p class="muted" style="margin-top:0">سجّل الدخول بنفس حسابك في تطبيق سوة.</p>
+      <form id="loginForm" autocomplete="on">
+        <label for="ident">رقم الهاتف أو البريد</label>
+        <input id="ident" inputmode="email" autocomplete="username" placeholder="07xxxxxxxx" required>
+        <label for="pass">كلمة المرور</label>
+        <input id="pass" type="password" autocomplete="current-password" required>
+        <button class="btn" id="loginBtn" type="submit">تسجيل الدخول</button>
+      </form>
+      <div id="loginMsg"></div>
+    </div>
+  </section>
+
+  <!-- Punch -->
+  <section id="punchView" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div>
+          <div style="font-size:18px;font-weight:700" id="empName">—</div>
+          <div class="muted" id="todayLabel"></div>
+        </div>
+        <span class="pill" id="devicePill">…</span>
+      </div>
+    </div>
+
+    <div id="deviceMsg"></div>
+
+    <div class="card center">
+      <div class="muted" id="stateLabel">جارٍ التحميل…</div>
+      <div class="timer hidden" id="timer">00:00:00</div>
+      <div class="muted" id="sinceLabel"></div>
+      <button class="btn in hidden" id="inBtn">تسجيل الحضور</button>
+      <button class="btn out hidden" id="outBtn">تسجيل الانصراف</button>
+      <div id="punchMsg"></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <b>موقعك</b>
+        <button class="btn ghost" id="locBtn" style="width:auto;margin:0;padding:8px 14px;font-size:14px">تحديث</button>
+      </div>
+      <div class="muted" id="locLabel" style="margin-top:8px">لم يُحدد بعد</div>
+    </div>
+
+    <div class="card hidden" id="historyCard">
+      <b>بصمات اليوم</b>
+      <div class="list" id="history" style="margin-top:8px"></div>
+    </div>
+  </section>
+</div>
+
+<script src="supabase.js"></script>
+<script>
+(() => {
+  const SUPABASE_URL = 'https://npkaeekzdeqvtosmlxru.supabase.co';
+  // Public anon key (same as the app). Row-level security protects the data.
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5wa2FlZWt6ZGVxdnRvc21seHJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA1OTEwMDAsImV4cCI6MjEwNjE2NzAwMH0.ZEXohDIkfwQpKhHugXLiKSUErki_K3VYMpACxg4yIaM';
+  const MAX_ACCURACY_M = 150;   // refuse a punch with a worse GPS fix
+  const TZ = 'Asia/Baghdad';
+
+  const $ = (id) => document.getElementById(id);
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'sawa-web-auth' },
+  });
+
+  // ---------- helpers ----------
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = window.navigator.standalone === true ||
+    window.matchMedia('(display-mode: standalone)').matches;
+
+  function show(view) {
+    for (const v of ['installView', 'loginView', 'punchView']) $(v).classList.toggle('hidden', v !== view);
+    $('logoutBtn').classList.toggle('hidden', view !== 'punchView');
+  }
+  function msg(el, type, text) {
+    $(el).innerHTML = text ? `<div class="msg ${type}"></div>` : '';
+    if (text) $(el).firstChild.textContent = text;
+  }
+  function busy(btn, on, label) {
+    btn.disabled = on;
+    btn.innerHTML = on ? '<span class="spinner"></span>' : label;
+  }
+  function todayStr() {
+    const p = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date());
+    const g = (t) => p.find((x) => x.type === t).value;
+    return `${g('year')}-${g('month')}-${g('day')}`;
+  }
+  const fmtTime = (iso) => new Date(iso).toLocaleTimeString('ar-IQ', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+  const pad = (n) => String(n).padStart(2, '0');
+  function normalizePhone(input) {
+    let v = input.trim();
+    const east = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+    for (let i = 0; i < 10; i++) v = v.split(east[i]).join(i).split(fa[i]).join(i);
+    v = v.replace(/[\s().-]/g, '');
+    if (v.startsWith('00')) v = '+' + v.slice(2);
+    if (v.startsWith('07') && v.length === 11) v = '+964' + v.slice(1);
+    else if (/^7\d{9}$/.test(v)) v = '+964' + v;
+    else if (/^9647\d{9}$/.test(v)) v = '+' + v;
+    return /^\+[1-9]\d{7,14}$/.test(v) ? v : null;
+  }
+  const westernDigits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  function errText(e) {
+    const m = (e && (e.message || e.error_description || e.error)) || String(e);
+    return String(m).replace(/^.*?Exception:\s*/, '');
+  }
+
+  // ---------- device identity (kept in this home-screen app's storage) ----------
+  function deviceId() {
+    let id = store.get('sawa_web_device_id');
+    if (!id) {
+      id = 'web-' + (crypto.randomUUID ? crypto.randomUUID()
+        : Date.now().toString(36) + Math.random().toString(36).slice(2));
+      store.set('sawa_web_device_id', id);
+    }
+    return id;
+  }
+  const deviceModel = () => (isIOS ? 'iPhone (ويب)' : 'متصفح ويب');
+  function osVersion() {
+    const m = navigator.userAgent.match(/OS (\d+)_(\d+)/);
+    return m ? `iOS ${m[1]}.${m[2]}` : navigator.userAgent.slice(0, 120);
+  }
+
+  // ---------- Face ID / Touch ID through WebAuthn ----------
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  async function verifyIdentity(user) {
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      throw new Error('هذا الجهاز لا يدعم التحقق بالوجه من المتصفح. حدّث نظام الآيفون.');
+    }
+    const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    if (!ok) throw new Error('فعّل Face ID ورمز القفل في إعدادات الآيفون ثم حاول مرة أخرى.');
+    const key = 'sawa_webauthn_' + user.id;
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    let credId = store.get(key);
+    if (!credId) {
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge,
+        rp: { name: 'Sawa' },
+        user: { id: new TextEncoder().encode(user.id), name: user.email || user.phone || user.id, displayName: $('empName').textContent || 'Sawa' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+        timeout: 60000,
+      } });
+      credId = b64(cred.rawId);
+      store.set(key, credId);
+      return; // creating the key already required Face ID
+    }
+    await navigator.credentials.get({ publicKey: {
+      challenge,
+      allowCredentials: [{ type: 'public-key', id: unb64(credId), transports: ['internal'] }],
+      userVerification: 'required',
+      timeout: 60000,
+    } });
+  }
+
+  // ---------- location ----------
+  let lastPos = null;
+  let branches = [];
+  function haversine(lat1, lng1, lat2, lng2) {
+    const R = 6371000, r = (d) => d * Math.PI / 180;
+    const a = Math.sin(r(lat2 - lat1) / 2) ** 2 +
+      Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  function getPosition() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('المتصفح لا يدعم تحديد الموقع.'));
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve(p.coords),
+        (e) => reject(new Error(e.code === 1
+          ? 'اسمح لسوة باستخدام الموقع: الإعدادات ← الخصوصية ← خدمات الموقع ← مواقع Safari ← أثناء الاستخدام.'
+          : 'تعذر تحديد موقعك. تأكد من تشغيل GPS وحاول مرة أخرى.')),
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+      );
+    });
+  }
+  function describeLocation(c) {
+    if (!c) return 'لم يُحدد بعد';
+    let nearest = null, dist = Infinity;
+    for (const b of branches) {
+      const d = haversine(c.latitude, c.longitude, b.latitude, b.longitude);
+      if (d < dist) { dist = d; nearest = b; }
+    }
+    const acc = `دقة الموقع ${Math.round(c.accuracy)} م`;
+    if (!nearest) return acc;
+    const inside = dist <= (nearest.radius_meters || 0);
+    return inside
+      ? `داخل ${nearest.name} — ${acc}`
+      : `خارج الفروع (أقرب فرع: ${nearest.name} على بعد ${dist >= 1000 ? (dist / 1000).toFixed(1) + ' كم' : Math.round(dist) + ' م'}) — ${acc}`;
+  }
+  async function refreshLocation() {
+    $('locLabel').textContent = 'جارٍ تحديد الموقع…';
+    try {
+      lastPos = await getPosition();
+      $('locLabel').textContent = describeLocation(lastPos);
+    } catch (e) {
+      lastPos = null;
+      $('locLabel').textContent = errText(e);
+    }
+    return lastPos;
+  }
+
+  function report(kind, reason, c, details) {
+    sb.rpc('report_suspicious_punch', {
+      p_kind: kind, p_reason: reason,
+      p_lat: c ? c.latitude : null, p_lng: c ? c.longitude : null,
+      p_accuracy: c ? c.accuracy : null, p_details: (details || '').slice(0, 280),
+    }).then(() => {}, () => {});
+  }
+
+  // ---------- state ----------
+  let user = null;
+  let openRecord = null;
+  let timerHandle = null;
+
+  async function loadProfile() {
+    const { data } = await sb.from('profiles').select('full_name, role, is_active').eq('id', user.id).maybeSingle();
+    $('empName').textContent = (data && data.full_name) || user.email || '';
+    return data;
+  }
+  async function loadDevice() {
+    const id = deviceId();
+    try {
+      await sb.rpc('register_device', { p_device_id: id, p_device_model: deviceModel(), p_os_version: osVersion() });
+    } catch {}
+    const { data } = await sb.from('devices').select('status, is_active').eq('employee_id', user.id).eq('device_id', id).maybeSingle();
+    const approved = data && data.status === 'approved' && data.is_active;
+    const pill = $('devicePill');
+    pill.className = 'pill ' + (approved ? 'ok' : data && data.status === 'rejected' ? 'bad' : 'warn');
+    pill.textContent = approved ? 'جهاز معتمد' : data && data.status === 'rejected' ? 'جهاز مرفوض' : 'بانتظار الاعتماد';
+    msg('deviceMsg', 'info', approved ? '' :
+      'أُرسل طلب اعتماد هذا الآيفون إلى الموارد البشرية. بعد اعتماده تستطيع التبصيم من هنا.');
+    return approved;
+  }
+  async function loadBranches() {
+    const { data } = await sb.from('company_hq_settings').select('name, latitude, longitude, radius_meters').eq('is_active', true);
+    branches = data || [];
+  }
+  async function loadToday() {
+    const { data, error } = await sb.from('attendance_records')
+      .select('id, check_in_time, check_out_time, location_name, status')
+      .eq('employee_id', user.id).eq('attendance_date', todayStr()).is('assignment_id', null)
+      .order('check_in_time', { ascending: true });
+    if (error) throw error;
+    const rows = (data || []).filter((r) => r.check_in_time);
+    openRecord = rows.find((r) => !r.check_out_time) || null;
+    const hist = $('history');
+    hist.innerHTML = '';
+    for (const r of rows) {
+      const d = document.createElement('div');
+      const a = document.createElement('span');
+      a.textContent = r.location_name || '';
+      a.className = 'muted';
+      const b = document.createElement('span');
+      b.className = 'ltr';
+      b.textContent = fmtTime(r.check_in_time) + ' → ' + (r.check_out_time ? fmtTime(r.check_out_time) : '…');
+      d.append(b, a);
+      hist.append(d);
+    }
+    $('historyCard').classList.toggle('hidden', rows.length === 0);
+    renderState();
+  }
+  function renderState() {
+    clearInterval(timerHandle);
+    const open = !!openRecord;
+    $('inBtn').classList.toggle('hidden', open);
+    $('outBtn').classList.toggle('hidden', !open);
+    $('timer').classList.toggle('hidden', !open);
+    $('stateLabel').textContent = open ? 'أنت في الدوام الآن' : 'لم تسجّل حضوراً مفتوحاً';
+    $('sinceLabel').textContent = open ? 'منذ ' + fmtTime(openRecord.check_in_time) : '';
+    if (open) {
+      const start = new Date(openRecord.check_in_time).getTime();
+      const tick = () => {
+        const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
+        $('timer').textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+      };
+      tick();
+      timerHandle = setInterval(tick, 1000);
+    }
+  }
+
+  async function punch(kind) {
+    const btn = kind === 'check_in' ? $('inBtn') : $('outBtn');
+    const label = kind === 'check_in' ? 'تسجيل الحضور' : 'تسجيل الانصراف';
+    msg('punchMsg', '', '');
+    busy(btn, true, label);
+    let c = null;
+    try {
+      c = await refreshLocation();
+      if (!c) throw new Error($('locLabel').textContent);
+      if (c.accuracy > MAX_ACCURACY_M) {
+        report(kind, 'low_accuracy', c, 'رُفضت المحاولة لأن دقة الموقع أسوأ من ' + MAX_ACCURACY_M + ' م.');
+        throw new Error(`دقة الموقع ضعيفة (${Math.round(c.accuracy)} م). اخرج إلى مكان مفتوح وانتظر قليلاً ثم حاول مرة أخرى.`);
+      }
+      try {
+        await verifyIdentity(user);
+      } catch (e) {
+        if (e && e.name === 'NotAllowedError') {
+          report(kind, 'face_id_failed', c, 'أُلغي التحقق بالوجه أو فشل.');
+          throw new Error('لم يكتمل التحقق بالوجه. حاول مرة أخرى.');
+        }
+        throw e;
+      }
+      if (kind === 'check_in') {
+        const { error } = await sb.rpc('record_direct_check_in', {
+          p_lat: c.latitude, p_lng: c.longitude, p_accuracy: c.accuracy,
+          p_notes: '', p_device_id: deviceId(), p_biometric: true, p_is_offline: false,
+          p_device_model: deviceModel(), p_verify_method: 'web',
+        });
+        if (error) throw Object.assign(new Error(error.message), { server: true });
+      } else {
+        const { error } = await sb.rpc('record_direct_check_out', {
+          p_attendance_id: openRecord.id,
+          p_lat: c.latitude, p_lng: c.longitude, p_accuracy: c.accuracy,
+          p_notes: '', p_device_id: deviceId(), p_biometric: true, p_verify_method: 'web',
+        });
+        if (error) throw Object.assign(new Error(error.message), { server: true });
+      }
+      msg('punchMsg', 'ok', kind === 'check_in' ? 'تم تسجيل الحضور ✓' : 'تم تسجيل الانصراف ✓');
+      if (navigator.vibrate) navigator.vibrate(60);
+      await loadToday();
+    } catch (e) {
+      const text = errText(e);
+      if (e && e.server) {
+        const reason = text.includes('خارج نطاق') ? 'outside_location'
+          : text.includes('بانتظار اعتماد') ? 'device_not_approved' : 'rejected';
+        report(kind, reason, c, text);
+        if (reason === 'device_not_approved') loadDevice();
+      }
+      msg('punchMsg', 'err', text);
+    } finally {
+      busy(btn, false, label);
+    }
+  }
+
+  async function enter() {
+    show('punchView');
+    $('todayLabel').textContent = new Date().toLocaleDateString('ar-IQ', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+    try {
+      await Promise.all([loadProfile(), loadBranches()]);
+      await Promise.all([loadDevice(), loadToday()]);
+    } catch (e) {
+      $('stateLabel').textContent = 'تعذر تحميل البيانات: ' + errText(e);
+    }
+    refreshLocation();
+  }
+
+  // ---------- sign in / out ----------
+  $('loginForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = $('loginBtn');
+    msg('loginMsg', '', '');
+    busy(btn, true, 'تسجيل الدخول');
+    const ident = $('ident').value.trim();
+    const raw = $('pass').value;
+    const passwords = [...new Set([westernDigits(raw), raw])];
+    try {
+      let ok = false;
+      if (ident.includes('@')) {
+        for (const pw of passwords) {
+          const { error } = await sb.auth.signInWithPassword({ email: ident, password: pw });
+          if (!error) { ok = true; break; }
+        }
+      } else {
+        const phone = normalizePhone(ident);
+        if (!phone) throw new Error('رقم الهاتف غير صحيح. اكتبه بصيغة 07xxxxxxxx');
+        for (const pw of passwords) {
+          const { data, error } = await sb.functions.invoke('login-with-identifier', { body: { identifier: phone, password: pw } });
+          if (error) continue;
+          if (data && data.error === 'rate_limited') throw new Error('محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.');
+          if (data && data.refresh_token) {
+            const r = await sb.auth.refreshSession({ refresh_token: data.refresh_token });
+            if (!r.error) { ok = true; break; }
+          }
+        }
+      }
+      if (!ok) throw new Error('رقم الهاتف أو كلمة المرور غير صحيحة.');
+      $('pass').value = '';
+    } catch (e) {
+      msg('loginMsg', 'err', errText(e));
+    } finally {
+      busy(btn, false, 'تسجيل الدخول');
+    }
+  });
+  $('logoutBtn').addEventListener('click', async () => {
+    if (!confirm('تسجيل الخروج من سوة على هذا الجهاز؟')) return;
+    await sb.auth.signOut();
+  });
+  $('inBtn').addEventListener('click', () => punch('check_in'));
+  $('outBtn').addEventListener('click', () => punch('check_out'));
+  $('locBtn').addEventListener('click', refreshLocation);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && user) loadToday().catch(() => {});
+  });
+
+  if (isIOS && !isStandalone) {
+    show('installView');
+  } else {
+    sb.auth.onAuthStateChange((event, session) => {
+      const next = session ? session.user : null;
+      // Run outside the auth callback (supabase-js holds a lock during it).
+      setTimeout(() => {
+        if (next && (!user || user.id !== next.id)) { user = next; enter(); }
+        else if (!next) { user = null; openRecord = null; clearInterval(timerHandle); show('loginView'); }
+      }, 0);
+    });
+  }
+})();
+</script>
+</body>
+</html>
