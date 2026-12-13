@@ -140,7 +140,7 @@
     <div class="card">
       <div class="row">
         <b>موقعك</b>
-        <button class="btn ghost" id="locBtn" style="width:auto;margin:0;padding:8px 14px;font-size:14px">تحديث</button>
+        <span class="muted" style="font-size:13px">يتحدث تلقائياً</span>
       </div>
       <div class="muted" id="locLabel" style="margin-top:8px">لم يُحدد بعد</div>
     </div>
@@ -274,11 +274,36 @@
       Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(a));
   }
-  // Watches GPS for up to 20 s and returns the most precise reading, stopping
-  // early once it is precise enough.
+  // One continuous GPS watch keeps the location fresh while the page is open
+  // (no refresh button). Readings for a punch are taken from this stream.
+  const LOC_DENIED = 'اسمح لسوة باستخدام الموقع: الإعدادات ← الخصوصية ← خدمات الموقع ← مواقع Safari ← أثناء الاستخدام.';
+  const LOC_FAILED = 'تعذر تحديد موقعك. تأكد من تشغيل GPS وحاول مرة أخرى.';
+  let liveId = null;
+  function startLive() {
+    if (liveId !== null || !navigator.geolocation) return;
+    liveId = navigator.geolocation.watchPosition(
+      (p) => {
+        const pos = { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, at: Date.now() };
+        lastPos = pos;
+        if (user) $('locLabel').textContent = describeLocation(pos) +
+          (pos.accuracy > MAX_ACCURACY_M ? ' — غير دقيق بعد' : '');
+      },
+      (e) => { if (e.code === 1) stopLive(); },
+      { enableHighAccuracy: true, maximumAge: 0 },
+    );
+  }
+  function stopLive() {
+    if (liveId !== null) navigator.geolocation.clearWatch(liveId);
+    liveId = null;
+  }
+  // A punch reading: pauses the live watch, runs its own watch for up to 15 s
+  // and returns the most precise fix (early once precise enough), then the
+  // live watch resumes.
   function getPosition() {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) return reject(new Error('المتصفح لا يدعم تحديد الموقع.'));
+      const resume = liveId !== null || document.visibilityState === 'visible';
+      stopLive();
       let best = null, done = false;
       const started = Date.now();
       const finish = (err) => {
@@ -286,18 +311,18 @@
         done = true;
         navigator.geolocation.clearWatch(id);
         clearTimeout(timer);
-        if (best) resolve({ latitude: best.latitude, longitude: best.longitude, accuracy: best.accuracy, at: Date.now() });
-        else reject(err || new Error('تعذر تحديد موقعك. تأكد من تشغيل GPS وحاول مرة أخرى.'));
+        if (resume && !(err && err.message === LOC_DENIED)) setTimeout(startLive, 500);
+        if (best) { lastPos = best; resolve(best); }
+        else reject(err || new Error(LOC_FAILED));
       };
       const id = navigator.geolocation.watchPosition(
         (p) => {
-          if (!best || p.coords.accuracy < best.accuracy) best = p.coords;
+          const pos = { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, at: Date.now() };
+          if (!best || pos.accuracy < best.accuracy) best = pos;
           if (best.accuracy <= MAX_ACCURACY_M / 2 ||
               (best.accuracy <= MAX_ACCURACY_M && Date.now() - started > 4000)) finish();
         },
-        (e) => finish(new Error(e.code === 1
-          ? 'اسمح لسوة باستخدام الموقع: الإعدادات ← الخصوصية ← خدمات الموقع ← مواقع Safari ← أثناء الاستخدام.'
-          : 'تعذر تحديد موقعك. تأكد من تشغيل GPS وحاول مرة أخرى.')),
+        (e) => finish(new Error(e.code === 1 ? LOC_DENIED : LOC_FAILED)),
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
       );
       const timer = setTimeout(() => finish(), 15000);
@@ -571,10 +596,11 @@
   });
   $('inBtn').addEventListener('click', () => punch('check_in'));
   $('outBtn').addEventListener('click', () => punch('check_out'));
-  $('locBtn').addEventListener('click', takeEntryFix);
   $('gateRetry').addEventListener('click', () => startGate());
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && user) { loadToday().catch(() => {}); captureOpenFix(); }
+    if (document.visibilityState !== 'visible') { stopLive(); return; }
+    startLive();
+    if (user) { loadToday().catch(() => {}); captureOpenFix(); }
   });
 
   // Location gate: read the location before showing sign-in or the punch page.
