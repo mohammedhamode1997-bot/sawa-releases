@@ -89,6 +89,16 @@
     </div>
   </section>
 
+  <!-- Location first: nothing else opens until the location is read -->
+  <section id="gateView" class="hidden">
+    <div class="card center">
+      <h2 style="margin-top:0">تحديد موقعك</h2>
+      <p class="muted">سوة تقرأ موقعك عند فتح الصفحة قبل تسجيل الدخول.</p>
+      <div id="gateMsg"></div>
+      <button class="btn hidden" id="gateRetry">إعادة المحاولة</button>
+    </div>
+  </section>
+
   <!-- Sign in -->
   <section id="loginView" class="hidden">
     <div class="card">
@@ -169,7 +179,7 @@
     window.matchMedia('(display-mode: standalone)').matches;
 
   function show(view) {
-    for (const v of ['installView', 'loginView', 'punchView']) $(v).classList.toggle('hidden', v !== view);
+    for (const v of ['installView', 'gateView', 'loginView', 'punchView']) $(v).classList.toggle('hidden', v !== view);
     $('logoutBtn').classList.toggle('hidden', view !== 'punchView');
   }
   function msg(el, type, text) {
@@ -328,6 +338,22 @@
   async function takeEntryFix() {
     const c = await refreshLocation();
     if (c && c.accuracy <= MAX_ACCURACY_M) entryPos = c;
+    return c;
+  }
+  // Reading taken as soon as the page opens; sent to the server once the
+  // employee is signed in (it cannot be tied to anyone before that).
+  let openFix = null, openFixSent = false;
+  function sendOpenFix() {
+    if (!user || !openFix || openFixSent) return;
+    openFixSent = true;
+    sb.rpc('log_web_open_location', {
+      p_lat: openFix.latitude, p_lng: openFix.longitude, p_accuracy: openFix.accuracy,
+      p_device_id: deviceId(), p_taken_at: new Date(openFix.at).toISOString(),
+    }).then(({ error }) => { if (error) openFixSent = false; }, () => { openFixSent = false; });
+  }
+  async function captureOpenFix() {
+    const c = await takeEntryFix();
+    if (c) { openFix = c; openFixSent = false; sendOpenFix(); }
     return c;
   }
   const metres = (d) => d >= 1000 ? (d / 1000).toFixed(1) + ' كم' : Math.round(d) + ' م';
@@ -498,7 +524,8 @@
     } catch (e) {
       $('stateLabel').textContent = 'تعذر تحميل البيانات: ' + errText(e);
     }
-    takeEntryFix();
+    sendOpenFix();
+    if (!lastPos) captureOpenFix();
   }
 
   // ---------- sign in / out ----------
@@ -545,22 +572,40 @@
   $('inBtn').addEventListener('click', () => punch('check_in'));
   $('outBtn').addEventListener('click', () => punch('check_out'));
   $('locBtn').addEventListener('click', takeEntryFix);
+  $('gateRetry').addEventListener('click', () => startGate());
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && user) { loadToday().catch(() => {}); takeEntryFix(); }
+    if (document.visibilityState === 'visible' && user) { loadToday().catch(() => {}); captureOpenFix(); }
   });
 
-  if (isIOS && !isStandalone) {
-    show('installView');
-  } else {
+  // Location gate: read the location before showing sign-in or the punch page.
+  let gatePassed = false, pendingSession = undefined;
+  async function startGate() {
+    show('gateView');
+    $('gateRetry').classList.add('hidden');
+    msg('gateMsg', 'info', 'جارٍ تحديد الموقع… اسمح لسوة باستخدام موقعك.');
+    const c = await captureOpenFix();
+    if (!c) {
+      msg('gateMsg', 'err', $('locLabel').textContent);
+      $('gateRetry').classList.remove('hidden');
+      return;
+    }
+    gatePassed = true;
+    if (pendingSession !== undefined) applySession(pendingSession);
+  }
+  function applySession(session) {
+    const next = session ? session.user : null;
+    if (!gatePassed) { pendingSession = session; return; }
+    if (next && (!user || user.id !== next.id)) { user = next; enter(); }
+    else if (!next) { user = null; openRecord = null; clearInterval(timerHandle); show('loginView'); }
+  }
+  if (!(isIOS && !isStandalone)) {
     sb.auth.onAuthStateChange((event, session) => {
-      const next = session ? session.user : null;
       // Run outside the auth callback (supabase-js holds a lock during it).
-      setTimeout(() => {
-        if (next && (!user || user.id !== next.id)) { user = next; enter(); }
-        else if (!next) { user = null; openRecord = null; clearInterval(timerHandle); show('loginView'); }
-      }, 0);
+      setTimeout(() => applySession(session), 0);
     });
   }
+  if (isIOS && !isStandalone) show('installView');
+  else startGate();
 })();
 </script>
 </body>
