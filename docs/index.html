@@ -57,6 +57,33 @@
     border-bottom: 1px solid var(--line); font-size: 15px; }
   .list div:last-child { border-bottom: 0; }
   .ltr { direction: ltr; unicode-bidi: embed; }
+  .tabs { display: flex; background: #e3e3e8; border-radius: 12px; padding: 3px; margin: 6px 0 0; }
+  .tabs button { flex: 1; border: 0; background: none; padding: 9px; border-radius: 10px;
+    font-size: 15px; font-weight: 600; color: var(--muted); }
+  .tabs button.on { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  .task h3 { margin: 0 0 4px; font-size: 17px; }
+  .emp { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .emp:last-child { border-bottom: 0; }
+  .mini { border: 0; border-radius: 10px; padding: 7px 10px; font-size: 13px; font-weight: 600;
+    background: #fdecea; color: var(--red); }
+  .acts { display: flex; gap: 8px; margin-top: 12px; }
+  .acts .btn { margin-top: 0; padding: 11px; font-size: 15px; }
+  .btn.red { background: var(--red); }
+  textarea { width: 100%; font-size: 16px; padding: 12px; border-radius: 12px; border: 1px solid var(--line);
+    background: #fafafa; font-family: inherit; min-height: 70px; }
+  input.rtl { direction: rtl; text-align: right; }
+  .pick { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .pick input { width: 22px; height: 22px; flex: none; }
+  .pick.off { opacity: .45; }
+  .pick small { display: block; color: var(--muted); font-size: 12px; }
+  .empList { max-height: 320px; overflow-y: auto; }
+  .badge { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 99px;
+    background: var(--red); color: #fff; font-size: 12px; margin-right: 4px; }
+  .note { border-right: 4px solid transparent; }
+  .note.unread { border-right-color: var(--blue); }
+  .note .t { font-weight: 700; font-size: 16px; }
+  .note .b { margin-top: 6px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
   .hidden { display: none !important; }
   .spinner { width: 22px; height: 22px; border: 3px solid rgba(255,255,255,.4);
     border-top-color: #fff; border-radius: 50%; display: inline-block;
@@ -126,6 +153,13 @@
       </div>
     </div>
 
+    <div class="tabs" id="tabs">
+      <button class="on" data-tab="punch">البصمة</button>
+      <button data-tab="notes">الإشعارات <span class="badge hidden" id="noteBadge"></span></button>
+      <button data-tab="tasks" class="hidden" id="tasksTabBtn">مهامي</button>
+    </div>
+
+    <div id="punchPane">
     <div id="deviceMsg"></div>
 
     <div class="card center">
@@ -148,6 +182,45 @@
     <div class="card hidden" id="historyCard">
       <b>بصمات اليوم</b>
       <div class="list" id="history" style="margin-top:8px"></div>
+    </div>
+    </div>
+
+    <!-- Notifications -->
+    <div id="notesPane" class="hidden">
+      <div id="notesMsg"></div>
+      <div id="notesList"></div>
+    </div>
+
+    <!-- Supervisor tasks -->
+    <div id="tasksPane" class="hidden">
+      <button class="btn" id="newTaskBtn">+ مهمة جديدة</button>
+      <div class="card hidden" id="taskForm">
+        <b>مهمة جديدة</b>
+        <label>اسم المهمة</label>
+        <input class="rtl" id="tName" placeholder="مثال: صيانة المولدة">
+        <label>التعليمات (اختياري)</label>
+        <textarea id="tInstr"></textarea>
+        <label>البداية</label>
+        <input type="datetime-local" id="tStart">
+        <label>النهاية</label>
+        <input type="datetime-local" id="tEnd">
+        <label>اسم الموقع</label>
+        <input class="rtl" id="tSite" placeholder="مثال: محطة الشمال">
+        <label>مكان المهمة</label>
+        <div class="muted" id="tLoc">يُؤخذ من موقعك الحالي</div>
+        <label>نصف قطر الموقع (متر)</label>
+        <input type="number" id="tRadius" value="150" min="30" max="2000">
+        <div class="row" style="margin-top:14px"><b>الموظفون</b><span class="muted" id="tCount">0 مختار</span></div>
+        <input class="rtl" id="tSearch" placeholder="بحث بالاسم" style="margin-top:8px">
+        <div class="empList" id="tEmps"><div class="muted" style="padding:10px 0">اختر البداية والنهاية أولاً</div></div>
+        <div id="tMsg"></div>
+        <div class="acts">
+          <button class="btn" id="tSave">حفظ المهمة</button>
+          <button class="btn ghost" id="tCancel">إلغاء</button>
+        </div>
+      </div>
+      <div id="tasksMsg"></div>
+      <div id="tasksList"></div>
     </div>
   </section>
 </div>
@@ -395,10 +468,15 @@
   let user = null;
   let openRecord = null;
   let timerHandle = null;
+  let isSupervisor = false;
 
   async function loadProfile() {
     const { data } = await sb.from('profiles').select('full_name, role, is_active').eq('id', user.id).maybeSingle();
     $('empName').textContent = (data && data.full_name) || user.email || '';
+    isSupervisor = !!data && data.role === 'supervisor';
+    $('tasksTabBtn').classList.toggle('hidden', !isSupervisor);
+    if (!isSupervisor && currentTab === 'tasks') setTab('punch');
+    loadNotes();
     return data;
   }
   async function loadDevice() {
@@ -553,6 +631,264 @@
     if (!lastPos) captureOpenFix();
   }
 
+
+  // ---------- supervisor: tasks ----------
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtDT = (iso) => new Date(iso).toLocaleString('ar-IQ', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  function toLocalInput(d) {
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  let currentTab = 'punch';
+  function setTab(tab) {
+    currentTab = tab;
+    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+    $('punchPane').classList.toggle('hidden', tab !== 'punch');
+    $('tasksPane').classList.toggle('hidden', tab !== 'tasks');
+    $('notesPane').classList.toggle('hidden', tab !== 'notes');
+    if (tab === 'tasks') loadTasks();
+    if (tab === 'notes') loadNotes();
+  }
+  for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => setTab(b.dataset.tab));
+
+  let tasksCache = [];
+  async function loadTasks() {
+    if (!isSupervisor) return;
+    msg('tasksMsg', 'info', 'جارٍ تحميل المهام…');
+    try {
+      await Promise.allSettled([sb.rpc('refresh_absent_attendance'), sb.rpc('auto_close_expired_tasks', { p_grace_minutes: 30 })]);
+      const since = new Date(Date.now() - 3 * 86400000).toISOString();
+      const { data: tasks, error } = await sb.from('work_tasks')
+        .select('id,site_id,name,instructions,status,is_active,updated_at')
+        .eq('supervisor_id', user.id).neq('status', 'cancelled')
+        .or(`is_active.eq.true,and(status.eq.completed,updated_at.gte.${since})`)
+        .order('created_at', { ascending: false }).limit(40);
+      if (error) throw error;
+      const ids = tasks.map((t) => t.id);
+      let shifts = [], asg = [], att = [], names = {}, sites = {};
+      if (ids.length) {
+        const r = await sb.from('shifts').select('id,task_id,starts_at,ends_at').in('task_id', ids);
+        if (r.error) throw r.error; shifts = r.data;
+        const siteIds = [...new Set(tasks.map((t) => t.site_id).filter(Boolean))];
+        if (siteIds.length) {
+          const w = await sb.from('work_sites').select('id,name').in('id', siteIds);
+          for (const x of w.data || []) sites[x.id] = x.name;
+        }
+      }
+      if (shifts.length) {
+        const r = await sb.from('shift_assignments').select('id,shift_id,employee_id,is_active,status').in('shift_id', shifts.map((x) => x.id));
+        if (r.error) throw r.error; asg = r.data.filter((a) => a.status !== 'cancelled');
+      }
+      if (asg.length) {
+        const r = await sb.from('attendance_records').select('assignment_id,check_in_time,check_out_time,status').in('assignment_id', asg.map((a) => a.id));
+        att = r.data || [];
+        const empIds = [...new Set(asg.map((a) => a.employee_id))];
+        const pr = await sb.from('profiles').select('id,full_name').in('id', empIds);
+        for (const x of pr.data || []) names[x.id] = x.full_name;
+      }
+      const attBy = {}; for (const a of att) attBy[a.assignment_id] = a;
+      tasksCache = tasks.map((t) => {
+        const sh = shifts.find((x) => x.task_id === t.id);
+        const emps = sh ? asg.filter((a) => a.shift_id === sh.id).map((a) => ({
+          id: a.employee_id, name: names[a.employee_id] || 'موظف', active: a.is_active, rec: attBy[a.id] || null,
+        })) : [];
+        return { ...t, site: sites[t.site_id] || '', starts: sh && sh.starts_at, ends: sh && sh.ends_at, emps };
+      });
+      renderTasks();
+      msg('tasksMsg', '', '');
+    } catch (e) {
+      msg('tasksMsg', 'err', 'تعذر تحميل المهام: ' + errText(e));
+    }
+  }
+  function taskState(t) {
+    if (t.status === 'completed' || !t.is_active) return ['منتهية', 'ok'];
+    const now = Date.now();
+    if (t.starts && now < new Date(t.starts).getTime()) return ['قادمة', 'warn'];
+    if (t.ends && now > new Date(t.ends).getTime()) return ['انتهى وقتها', 'bad'];
+    return ['جارية', 'ok'];
+  }
+  function empState(e) {
+    const r = e.rec;
+    if (r && r.check_out_time) return `<span class="pill ok">انصرف ${fmtTime(r.check_out_time)}</span>`;
+    if (r && r.check_in_time) return `<span class="pill ok">حاضر منذ ${fmtTime(r.check_in_time)}</span>`;
+    if (!e.active) return '<span class="pill warn">أُنهيت مهمته</span>';
+    if (r && r.status === 'absent') return '<span class="pill bad">غائب</span>';
+    return '<span class="pill warn">لم يحضر بعد</span>';
+  }
+  function renderTasks() {
+    const box = $('tasksList');
+    if (!tasksCache.length) { box.innerHTML = '<div class="card center muted">لا توجد مهام حالياً.</div>'; return; }
+    box.innerHTML = tasksCache.map((t) => {
+      const [label, cls] = taskState(t);
+      const open = t.status !== 'completed' && t.is_active;
+      const emps = t.emps.map((e) => `<div class="emp"><div>${esc(e.name)}</div><div>${empState(e)}${
+        open && e.active && !(e.rec && e.rec.check_out_time) ? ` <button class="mini" data-act="endEmp" data-task="${t.id}" data-emp="${e.id}" data-name="${esc(e.name)}">إنهاء</button>` : ''}</div></div>`).join('');
+      return `<div class="card task">
+        <div class="row"><h3>${esc(t.name)}</h3><span class="pill ${cls}">${label}</span></div>
+        ${t.site ? `<div class="muted">📍 ${esc(t.site)}</div>` : ''}
+        ${t.starts ? `<div class="muted">🕒 ${fmtDT(t.starts)} ← ${fmtDT(t.ends)}</div>` : ''}
+        ${t.instructions ? `<div style="margin-top:8px;font-size:15px">${esc(t.instructions)}</div>` : ''}
+        <div style="margin-top:10px"><b>الموظفون (${t.emps.length})</b></div>
+        <div>${emps || '<div class="muted">لا يوجد موظفون</div>'}</div>
+        ${open ? `<div class="acts">
+          <button class="btn ghost" data-act="extend" data-task="${t.id}">تمديد الوقت</button>
+          <button class="btn red" data-act="end" data-task="${t.id}">إنهاء المهمة</button>
+        </div>` : ''}
+      </div>`;
+    }).join('');
+  }
+  $('tasksList').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-act]');
+    if (!b) return;
+    const t = tasksCache.find((x) => x.id === b.dataset.task);
+    if (!t) return;
+    try {
+      if (b.dataset.act === 'end') {
+        if (!confirm(`إنهاء المهمة "${t.name}" لكل الموظفين؟`)) return;
+        b.disabled = true;
+        const { error } = await sb.rpc('end_task', { p_task_id: t.id, p_exception_employee_ids: [] });
+        if (error) throw error;
+        msg('tasksMsg', 'ok', 'تم إنهاء المهمة.');
+      } else if (b.dataset.act === 'endEmp') {
+        if (!confirm(`إنهاء المهمة للموظف ${b.dataset.name}؟`)) return;
+        b.disabled = true;
+        const { error } = await sb.rpc('end_task_assignment', { p_employee_id: b.dataset.emp, p_task_id: t.id });
+        if (error) throw error;
+        msg('tasksMsg', 'ok', `تم إنهاء المهمة للموظف ${b.dataset.name}.`);
+      } else if (b.dataset.act === 'extend') {
+        const v = prompt('كم دقيقة تريد تمديد المهمة؟', '60');
+        if (v == null) return;
+        const mins = parseInt(westernDigits(v), 10);
+        if (!(mins > 0 && mins <= 720)) { alert('اكتب عدد دقائق بين 1 و 720.'); return; }
+        const base = Math.max(Date.now(), new Date(t.ends).getTime());
+        b.disabled = true;
+        const { error } = await sb.rpc('extend_task_shift', { p_task_id: t.id, p_new_ends_at: new Date(base + mins * 60000).toISOString() });
+        if (error) throw error;
+        msg('tasksMsg', 'ok', `تم تمديد المهمة ${mins} دقيقة.`);
+      }
+      await loadTasks();
+    } catch (e) {
+      b.disabled = false;
+      msg('tasksMsg', 'err', 'لم تتم العملية: ' + errText(e));
+    }
+  });
+
+  // New task form
+  let pickList = [], picked = new Set();
+  $('newTaskBtn').addEventListener('click', () => {
+    const now = new Date(); now.setMinutes(Math.ceil(now.getMinutes() / 5) * 5, 0, 0);
+    $('tName').value = ''; $('tInstr').value = ''; $('tSite').value = ''; $('tRadius').value = '150';
+    $('tStart').value = toLocalInput(now);
+    $('tEnd').value = toLocalInput(new Date(now.getTime() + 8 * 3600000));
+    picked = new Set(); $('tSearch').value = ''; msg('tMsg', '', '');
+    $('tLoc').textContent = lastPos ? 'موقعك الحالي (قف في مكان المهمة) — ' + describeLocation(lastPos) : 'جارٍ تحديد موقعك…';
+    $('taskForm').classList.remove('hidden'); $('newTaskBtn').classList.add('hidden');
+    loadPickList();
+  });
+  $('tCancel').addEventListener('click', () => {
+    $('taskForm').classList.add('hidden'); $('newTaskBtn').classList.remove('hidden');
+  });
+  $('tStart').addEventListener('change', () => loadPickList());
+  $('tEnd').addEventListener('change', () => loadPickList());
+  $('tSearch').addEventListener('input', () => renderPickList());
+  function periodOk() {
+    const a = new Date($('tStart').value), b = new Date($('tEnd').value);
+    return !isNaN(a) && !isNaN(b) && b > a ? [a, b] : null;
+  }
+  async function loadPickList() {
+    const per = periodOk();
+    if (!per) { $('tEmps').innerHTML = '<div class="muted" style="padding:10px 0">النهاية يجب أن تكون بعد البداية</div>'; return; }
+    $('tEmps').innerHTML = '<div class="muted" style="padding:10px 0">جارٍ تحميل الموظفين…</div>';
+    const { data, error } = await sb.rpc('employees_for_period_with_status', { p_starts: per[0].toISOString(), p_ends: per[1].toISOString() });
+    if (error) { $('tEmps').innerHTML = `<div class="msg err">${esc(errText(error))}</div>`; return; }
+    pickList = (data || []).sort((x, y) => (y.is_available - x.is_available) || String(x.full_name).localeCompare(String(y.full_name), 'ar'));
+    for (const id of [...picked]) if (!pickList.some((e) => e.id === id && e.is_available)) picked.delete(id);
+    renderPickList();
+  }
+  function renderPickList() {
+    const q = $('tSearch').value.trim();
+    const rows = pickList.filter((e) => !q || String(e.full_name || '').includes(q) || String(e.employee_code || '').includes(q));
+    $('tEmps').innerHTML = rows.map((e) => `<label class="pick ${e.is_available ? '' : 'off'}">
+      <input type="checkbox" value="${e.id}" ${picked.has(e.id) ? 'checked' : ''} ${e.is_available ? '' : 'disabled'}>
+      <div>${esc(e.full_name || 'موظف')}${e.is_available ? '' : `<small>مشغول${e.busy_task_name ? ' بمهمة ' + esc(e.busy_task_name) : ''}${e.busy_supervisor_name ? ' — ' + esc(e.busy_supervisor_name) : ''}</small>`}</div>
+    </label>`).join('') || '<div class="muted" style="padding:10px 0">لا يوجد موظفون</div>';
+    $('tCount').textContent = `${picked.size} مختار`;
+  }
+  $('tEmps').addEventListener('change', (ev) => {
+    const c = ev.target; if (c.type !== 'checkbox') return;
+    if (c.checked) picked.add(c.value); else picked.delete(c.value);
+    $('tCount').textContent = `${picked.size} مختار`;
+  });
+  $('tSave').addEventListener('click', async () => {
+    const name = $('tName').value.trim(), site = $('tSite').value.trim();
+    const per = periodOk();
+    const radius = parseInt(westernDigits($('tRadius').value), 10);
+    if (!name) return msg('tMsg', 'err', 'اكتب اسم المهمة.');
+    if (!per) return msg('tMsg', 'err', 'النهاية يجب أن تكون بعد البداية.');
+    if (!site) return msg('tMsg', 'err', 'اكتب اسم الموقع.');
+    if (!(radius >= 30 && radius <= 2000)) return msg('tMsg', 'err', 'نصف القطر بين 30 و 2000 متر.');
+    if (!picked.size) return msg('tMsg', 'err', 'اختر موظفاً واحداً على الأقل.');
+    const pos = lastPos;
+    if (!pos || pos.accuracy > MAX_ACCURACY_M) return msg('tMsg', 'err', 'موقعك غير دقيق بعد. قف في مكان المهمة وانتظر قليلاً ثم حاول مرة أخرى.');
+    const btn = $('tSave'); busy(btn, true, 'حفظ المهمة');
+    try {
+      const { error } = await sb.rpc('create_supervisor_route_task', {
+        p_name: name, p_starts: per[0].toISOString(), p_ends: per[1].toISOString(),
+        p_instructions: $('tInstr').value.trim(), p_site_name: site,
+        p_latitude: pos.latitude, p_longitude: pos.longitude, p_radius_m: radius,
+        p_employee_ids: [...picked], p_temp_worker_ids: [],
+        p_route_points: [{ name: site, latitude: pos.latitude, longitude: pos.longitude, radius_m: radius, distance_km: 0 }],
+      });
+      if (error) throw error;
+      $('taskForm').classList.add('hidden'); $('newTaskBtn').classList.remove('hidden');
+      msg('tasksMsg', 'ok', 'تم حفظ المهمة وإرسالها للموظفين.');
+      await loadTasks();
+    } catch (e) {
+      msg('tMsg', 'err', 'لم تُحفظ المهمة: ' + errText(e));
+    } finally {
+      busy(btn, false, 'حفظ المهمة');
+    }
+  });
+
+
+  // ---------- notifications ----------
+  let notesCache = [];
+  async function loadNotes() {
+    if (!user) return;
+    try {
+      const { data, error } = await sb.from('notifications')
+        .select('id,title,body,is_read,created_at')
+        .eq('recipient_id', user.id).eq('is_active', true)
+        .order('created_at', { ascending: false }).limit(30);
+      if (error) throw error;
+      notesCache = data || [];
+      const unread = notesCache.filter((n) => !n.is_read).length;
+      $('noteBadge').textContent = unread > 9 ? '9+' : String(unread);
+      $('noteBadge').classList.toggle('hidden', !unread);
+      renderNotes();
+      msg('notesMsg', '', '');
+    } catch (e) {
+      msg('notesMsg', 'err', 'تعذر تحميل الإشعارات: ' + errText(e));
+    }
+  }
+  function renderNotes() {
+    $('notesList').innerHTML = notesCache.length ? notesCache.map((n) => `
+      <div class="card note ${n.is_read ? '' : 'unread'}" data-id="${n.id}">
+        <div class="row"><div class="t">${esc(n.title)}</div><span class="muted" style="font-size:12px">${fmtDT(n.created_at)}</span></div>
+        ${n.body ? `<div class="b">${esc(n.body)}</div>` : ''}
+        ${n.is_read ? '' : '<div class="muted" style="font-size:12px;margin-top:6px">اضغط لتعليمه كمقروء</div>'}
+      </div>`).join('') : '<div class="card center muted">لا توجد إشعارات.</div>';
+  }
+  $('notesList').addEventListener('click', async (ev) => {
+    const c = ev.target.closest('.note.unread');
+    if (!c) return;
+    const n = notesCache.find((x) => x.id === c.dataset.id);
+    if (!n) return;
+    n.is_read = true; renderNotes();
+    const unread = notesCache.filter((x) => !x.is_read).length;
+    $('noteBadge').textContent = String(unread); $('noteBadge').classList.toggle('hidden', !unread);
+    try { await sb.rpc('mark_my_notification_read', { p_id: n.id }); } catch {}
+  });
+
   // ---------- sign in / out ----------
   $('loginForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -600,7 +936,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { stopLive(); return; }
     startLive();
-    if (user) { loadToday().catch(() => {}); captureOpenFix(); }
+    if (user) { loadToday().catch(() => {}); captureOpenFix(); if (currentTab === 'tasks') loadTasks(); loadNotes(); }
   });
 
   // Location gate: read the location before showing sign-in or the punch page.
@@ -622,7 +958,7 @@
     const next = session ? session.user : null;
     if (!gatePassed) { pendingSession = session; return; }
     if (next && (!user || user.id !== next.id)) { user = next; enter(); }
-    else if (!next) { user = null; openRecord = null; clearInterval(timerHandle); show('loginView'); }
+    else if (!next) { user = null; openRecord = null; isSupervisor = false; setTab('punch'); clearInterval(timerHandle); show('loginView'); }
   }
   if (!(isIOS && !isStandalone)) {
     sb.auth.onAuthStateChange((event, session) => {
